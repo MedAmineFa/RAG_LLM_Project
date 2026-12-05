@@ -38,6 +38,8 @@ services:
       OLLAMA_HOST: http://ollama:11434
     ports:
       - "8000:8000"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,3 +59,4 @@ services:
 volumes:
   postgres_data:
   ollama_data:
+  hf_cache:

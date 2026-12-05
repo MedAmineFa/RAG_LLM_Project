@@ -1,0 +1,91 @@
+[
+  {"id": "q1",  "question": "What is Finance according to Khan and Jain?",
+   "gold_snippets": ["According to Khan and Jain"], "gold_chunks": []},
+
+  {"id": "q2",  "question": "How did Wheeler define business finance?",
+   "gold_snippets": ["acquisition and conversation of capital funds"], "gold_chunks": []},
+
+  {"id": "q3",  "question": "What is financial management concerned with according to Solomon?",
+   "gold_snippets": ["efficient use of an important economic resource"], "gold_chunks": []},
+
+  {"id": "q4",  "question": "Which definition describes business finance as planning, raising, controlling and administering funds?",
+   "gold_snippets": ["planning, raising, controlling, administering"], "gold_chunks": []},
+
+  {"id": "q5",  "question": "How does the Encyclopedia of Social Sciences define corporation finance?",
+   "gold_snippets": ["deals with the financial problems of corporate enterprises"], "gold_chunks": []},
+
+  {"id": "q6",  "question": "What is financial management according to Weston and Brigham?",
+   "gold_snippets": ["harmonizing individual motives and enterprise goals"], "gold_chunks": []},
+
+  {"id": "q7",  "question": "What are the two main types of finance and how do they differ?",
+   "gold_snippets": ["revenue and disbursement of Government"], "gold_chunks": []},
+
+  {"id": "q8",  "question": "How is financial management related to accounting?",
+   "gold_snippets": ["accounting discipline are separate and interrelated"], "gold_chunks": []},
+
+  {"id": "q9",  "question": "Which mathematical and statistical tools are used in financial management?",
+   "gold_snippets": ["present value of money, cost of capital, capital structure theories"], "gold_chunks": []},
+
+  {"id": "q10", "question": "Who decides how much money the production department gets?",
+   "gold_snippets": ["allocates the appropriate finance to production department"], "gold_chunks": []},
+
+  {"id": "q11", "question": "What payments does the human resource department receive from finance?",
+   "gold_snippets": ["salary, remuneration, commission, bonus, pension"], "gold_chunks": []},
+
+  {"id": "q12", "question": "Into which two parts are the objectives of financial management divided?",
+   "gold_snippets": ["broadly divided into two parts such as"], "gold_chunks": []},
+
+  {"id": "q13", "question": "Why is profit maximization criticized?",
+   "gold_snippets": ["leads to exploiting workers and consumers"], "gold_chunks": []},
+
+  {"id": "q14", "question": "What are the drawbacks of profit maximization?",
+   "gold_snippets": ["It ignores the time value of money", "It ignores risk"], "gold_chunks": []},
+
+  {"id": "q15", "question": "What is wealth maximization also known as?",
+   "gold_snippets": ["also known as value maximization or net present worth"], "gold_chunks": []},
+
+  {"id": "q16", "question": "Why is wealth maximization considered better than profit maximization?",
+   "gold_snippets": ["Wealth maximization is superior to the profit maximization"], "gold_chunks": []},
+
+  {"id": "q17", "question": "What is the argument that wealth maximization is just profit maximization in disguise?",
+   "gold_snippets": ["it is the indirect name of the profit maximization"], "gold_chunks": []},
+
+  {"id": "q18", "question": "In which years was the traditional approach to financial management followed?",
+   "gold_snippets": ["during the year 1920 to 1950"], "gold_chunks": []},
+
+  {"id": "q19", "question": "What was the main focus of the traditional approach?",
+   "gold_snippets": ["traditional approach is rising of funds"], "gold_chunks": []},
+
+  {"id": "q20", "question": "What are the functions of a Finance Manager?",
+   "gold_snippets": ["Forecasting Financial Requirements", "Acquiring Necessary Capital", "select best investment alternatives", "Present days cash management plays a major role", "Interrelation with Other Departments"], "gold_chunks": []},
+
+  {"id": "q21", "question": "Which function is the primary one for a finance manager?",
+   "gold_snippets": ["primary function of the Finance Manager"], "gold_chunks": []},
+
+  {"id": "q22", "question": "What principles must a finance manager respect when investing capital?",
+   "gold_snippets": ["principles of safety, liquidity and profitability"], "gold_chunks": []},
+
+  {"id": "q23", "question": "What is the importance of financial management?",
+   "gold_snippets": ["Acquisition of Funds", "Proper Use of Funds", "Promoting Savings"], "gold_chunks": []},
+
+  {"id": "q24", "question": "How does financial management improve a company's profitability?",
+   "gold_snippets": ["ratio analysis and cost volume profit analysis"], "gold_chunks": []},
+
+  {"id": "q25", "question": "Under what condition are savings possible for a business?",
+   "gold_snippets": ["Savings are possible only when the business concern earns higher profitability"], "gold_chunks": []},
+
+  {"id": "q26", "question": "What is financial management popularly called nowadays?",
+   "gold_snippets": ["popularly known as business finance or corporate finances"], "gold_chunks": []},
+
+  {"id": "q27", "question": "c quoi la finance selon khan et jain ?",
+   "gold_snippets": ["According to Khan and Jain"], "gold_chunks": []},
+
+  {"id": "q28", "question": "quelles sont les fonctions du directeur financier ?",
+   "gold_snippets": ["Forecasting Financial Requirements", "Acquiring Necessary Capital"], "gold_chunks": []},
+
+  {"id": "q29", "question": "wat r the sources of funds in the traditional aproach",
+   "gold_snippets": ["Finding out the various sources of funds"], "gold_chunks": []},
+
+  {"id": "q30", "question": "why do companies need money at all",
+   "gold_snippets": ["Business concern needs finance to meet their requirements in the economic world"], "gold_chunks": []}
+]
