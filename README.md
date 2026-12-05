@@ -2,7 +2,7 @@
 
 An AI solution for a financial web application, made of two modules:
 
-1. **A RAG chatbot** that answers questions from a reference document, understands the conversation, and can navigate the user to the right page of the application.
+1. **A RAG chatbot** that answers questions from a reference document (hybrid search + reranking), understands the conversation, and can navigate the user to the right page of the application.
 2. **An automated financial KPI analysis module** that generates structured analyses with an LLM, supports per-KPI drill-down and targeted edits, and exports to Word or PDF.
 
 ---
@@ -18,6 +18,7 @@ An AI solution for a financial web application, made of two modules:
   - [Option B — Manual setup](#option-b--manual-setup-without-docker)
 - [API Reference](#-api-reference)
 - [Customization](#-customization)
+- [Retrieval Evaluation](#-retrieval-evaluation)
 - [Author](#-author)
 
 ---
@@ -29,6 +30,9 @@ An AI solution for a financial web application, made of two modules:
 | Feature | Description |
 |---|---|
 | **Document-grounded answers** | Answers come only from the indexed PDF (RAG). The model is instructed never to use its own knowledge. |
+| **Hybrid retrieval** | Each question is searched in two ways in parallel: by meaning (pgvector embeddings) and by exact words (PostgreSQL full-text search). The two ranked lists are merged with Reciprocal Rank Fusion (RRF). |
+| **Cross-encoder reranking** | The 20 best candidates are re-scored by a multilingual cross-encoder (`BAAI/bge-reranker-v2-m3`) and the best 6 are sent to the LLM. If the model cannot be loaded, the chatbot falls back to the hybrid order. |
+| **Measured retrieval quality** | An evaluation script compares vector, keyword, hybrid and hybrid + rerank with Hit@K, Recall@K, MRR and latency (see [Retrieval Evaluation](#-retrieval-evaluation)). |
 | **No hallucination** | If the information is not in the document, the chatbot says so and suggests contacting support instead of inventing an answer. |
 | **Multilingual** | Always replies in the language of the user. Navigation confirmations are available in French, English, Arabic, Spanish, German and Italian. |
 | **Conversation memory** | The last 5 exchanges are passed to the agent, so follow-up and incomplete questions are understood in context. |
@@ -125,12 +129,26 @@ Valid instructions are typed as `enrichment`, `wording`, or `correction`.
 
 1. The agent receives the question and the last 5 exchanges.
 2. For navigation intent, `navigate_tool` searches the features collection (cosine similarity, threshold `0.55`) and checks the user's roles.
-3. Otherwise, `rag_tool` retrieves the 6 most similar chunks and the LLM answers using only that context.
+3. Otherwise, `rag_tool` runs the retrieval pipeline below, and the LLM answers using only the 6 chunks it returns.
+
+**Retrieval pipeline (`rag_tool`)**
+
+```
+question
+   ├─► vector search  (pgvector, top 20) ───────┐
+   │                                            ├─► RRF fusion ─► top 20 ─► cross-encoder ─► top 6 ─► LLM
+   └─► keyword search (PostgreSQL FTS, top 20) ─┘                           rerank
+```
+
+- **Wide first, narrow last:** both searches fetch 20 chunks (`HYBRID_FETCH_K`), the fused list keeps 20 (`RERANK_CANDIDATES`), and the reranker keeps the best 6.
+- **RRF** scores each chunk as `weight / (60 + rank)` in each list and adds the scores, so no score normalisation is needed.
+- **Resilience:** if one search fails, the other still answers. If the reranker cannot load, the hybrid order is used.
 
 **Indexing**
 
 - The PDF is split into chunks of 800 characters with 150 overlap, embedded with `nomic-embed-text-v2-moe`, and stored in pgvector (`documents_collection`).
 - Feature JSON files are embedded from their label, description, keywords and actions (`features_collection`).
+- Keyword search reads the same chunks from the `langchain_pg_embedding` table, so no re-indexing is needed. An optional GIN full-text index (`python -m services.chatbot.chat.hybrid_search`) speeds it up on larger corpora.
 
 ---
 
@@ -143,6 +161,9 @@ Valid instructions are typed as `enrichment`, `wording`, or `correction`.
 | RAG / agents | LangChain, LangGraph |
 | Embeddings | Ollama (`nomic-embed-text-v2-moe`) |
 | Vector store | PostgreSQL + pgvector (`langchain-postgres`) |
+| Keyword search | PostgreSQL full-text search (SQLAlchemy), fused with vector results by RRF |
+| Reranking | `sentence-transformers` cross-encoder (`BAAI/bge-reranker-v2-m3`), CPU or GPU |
+| Evaluation | Custom harness: Hit@K, Recall@K, MRR, latency |
 | PDF loading | PyPDF |
 | Frontend | React 19, TypeScript, Vite, Chakra UI |
 | Rich-text editor | TipTap |
@@ -163,8 +184,6 @@ Valid instructions are typed as `enrichment`, `wording`, or `correction`.
 │   ├── .env.example                    # Copy to .env and set API_KEY
 │   ├── app.py                          # FastAPI entry point (CORS, routers)
 │   ├── requirements.txt
-│   ├── finance.pdf                     # Sample reference document
-│   ├── flask_documentation.pdf         # Sample reference document
 │   ├── routers/
 │   │   ├── chat.py                     # POST /api/ai-assistant
 │   │   └── kpi.py                      # POST /api/analyze-kpis (SSE)
@@ -174,9 +193,16 @@ Valid instructions are typed as `enrichment`, `wording`, or `correction`.
 │       │   ├── tools.py                # navigate_tool and rag_tool
 │       │   ├── vectorstore.py          # pgvector + Ollama embeddings
 │       │   ├── chat/
+│       │   │   ├── document/           # Reference PDF(s) to index (finance.pdf)
 │       │   │   ├── Indexation_CHAT.py  # PDF indexing
-│       │   │   ├── Retrieval_CHAT.py   # Similarity search
+│       │   │   ├── Retrieval_CHAT.py   # Retrieval entry point: hybrid search + rerank
+│       │   │   ├── hybrid_search.py    # Vector + keyword search, RRF fusion, FTS index
+│       │   │   ├── reranker.py         # Cross-encoder reranker (lazy-loaded)
 │       │   │   └── Generation_CHAT.py  # Answer generation (Groq)
+│       │   ├── evaluation/
+│       │   │   ├── eval_retrieval.py   # Compares vector / keyword / hybrid / hybrid + rerank
+│       │   │   ├── eval_questions.example.json  # Sample test set (30 questions)
+│       │   │   └── metrics/            # hit_at_k.py, recall_at_k.py, mrr.py, latency.py
 │       │   └── feature_registry/
 │       │       ├── features/           # Feature JSON files (assistant, kpis)
 │       │       ├── features_indexer.py
@@ -207,7 +233,7 @@ Runs the whole stack (PostgreSQL + pgvector, Ollama, backend, frontend) with a f
 
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2 (`docker compose`)
 - A [Groq API key](https://console.groq.com/)
-- About 2 GB of free disk space (images + embedding model)
+- Roughly 6 GB of free disk space (images, PyTorch, the embedding model and the ≈2.2 GB reranker model)
 
 #### 1. Clone and configure
 
@@ -245,9 +271,14 @@ docker compose exec backend python services/chatbot/chat/Indexation_CHAT.py
 
 # Application features (JSON files)
 docker compose exec backend python services/chatbot/feature_registry/features_indexer.py
+
+# Optional: full-text index for keyword search (useful on larger documents)
+docker compose exec backend python -m services.chatbot.chat.hybrid_search
 ```
 
 The `pgvector` extension is created automatically, and the embeddings are stored in the `postgres_data` volume.
+
+> ⏳ **The first question is slow.** The reranker model (≈2.2 GB) is downloaded from Hugging Face on the first question, then cached in the `hf_cache` volume, so this happens only once. Wait for `[Reranker] Model ready.` in `docker compose logs -f backend`, then ask again. To skip the reranker, set `RERANK_ENABLED=false` in `ia_backend/.env`.
 
 #### 5. Open the app
 
@@ -265,7 +296,7 @@ docker compose ps                       # service status
 docker compose logs -f backend          # follow backend logs
 docker compose up -d --build backend    # rebuild after changing backend code or the PDF
 docker compose down                     # stop (data is kept)
-docker compose down -v                  # stop AND delete the database and the Ollama model
+docker compose down -v                  # stop AND delete the database, the Ollama model and the reranker cache
 ```
 
 #### Troubleshooting
@@ -278,6 +309,9 @@ docker compose down -v                  # stop AND delete the database and the O
 | Browser shows a CORS error | Open `http://localhost:5173`, not `http://127.0.0.1:5173`. |
 | `port is already allocated` | Another service uses 5173, 8000, 5433 or 11435. Stop it, or change the left side of the port mapping in `docker-compose.yml`. |
 | You changed `finance.pdf` or the code | Files are copied into the image at build time. Rebuild with `docker compose up -d --build backend`, then re-run the indexing. |
+| The first answer takes several minutes | The reranker model is downloading (≈2.2 GB, once). Follow `docker compose logs -f backend`. |
+| Log says `Could not load model, reranking disabled` | The container could not download or load the model. The chatbot still answers with the hybrid order. Check network access, or set `RERANK_ENABLED=false`. |
+| Each answer takes about 10 seconds | Reranking on CPU is slow. Set `RERANK_ENABLED=false`, lower `RERANK_CANDIDATES`, or use a GPU. |
 
 > ⚠️ **Development setup.** The frontend runs the Vite dev server, and the PostgreSQL password is a development value written in `docker-compose.yml`. Change it, and serve a static frontend build (e.g. with Nginx), before any production deployment.
 
@@ -336,6 +370,16 @@ EMBEDDING_MODEL=nomic-embed-text-v2-moe
 DOCUMENTS_COLLECTION_NAME=documents_collection
 FEATURES_COLLECTION_NAME=features_collection
 SIMILARITY_THRESHOLD=0.55
+
+# Retrieval tuning (defaults shown, see "Tune the retrieval" below)
+HYBRID_FTS_CONFIG=simple
+HYBRID_FETCH_K=20
+HYBRID_RRF_K=60
+HYBRID_VECTOR_WEIGHT=1.0
+HYBRID_KEYWORD_WEIGHT=1.0
+RERANK_ENABLED=true
+RERANK_MODEL=BAAI/bge-reranker-v2-m3
+RERANK_CANDIDATES=20
 ```
 
 > `CONNECTION` is used by the indexing scripts and `PGVECTOR_CONNECTION_STRING` by the running API.
@@ -345,13 +389,15 @@ SIMILARITY_THRESHOLD=0.55
 From the root of the repository:
 
 ```bash
-# Index the reference PDF (finance.pdf by default)
-# ⚠️ The PDF path is set at the bottom of Indexation_CHAT.py ("/app/finance.pdf" for Docker).
-# For a local run, change it to "ia_backend/finance.pdf".
+# Index the reference PDF (ia_backend/services/chatbot/chat/document/finance.pdf by default).
+# The path is resolved from the script location, so it works locally and in Docker.
 python ia_backend/services/chatbot/chat/Indexation_CHAT.py
 
 # Index the application features (JSON files)
 python ia_backend/services/chatbot/feature_registry/features_indexer.py
+
+# Optional: full-text index for keyword search (run from ia_backend/)
+cd ia_backend && python -m services.chatbot.chat.hybrid_search && cd ..
 ```
 
 #### 5. Run the backend
@@ -430,11 +476,28 @@ Returns a **Server-Sent Events** stream (`text/event-stream`) ending with `[DONE
 
 ### Add your own documents
 
-1. Put your PDF in `ia_backend/`.
-2. Update the PDF path at the bottom of `Indexation_CHAT.py`.
+1. Put your PDF in `ia_backend/services/chatbot/chat/document/`.
+2. Update the file name at the bottom of `Indexation_CHAT.py` (`pdf_path = ... / "document" / "finance.pdf"`).
 3. Re-run the indexing script (it replaces the previous collection).
+4. Re-run the [retrieval evaluation](#-retrieval-evaluation) with questions about your new document.
 
 > **With Docker:** the PDF is copied into the image at build time. Rebuild first with `docker compose up -d --build backend`, then run `docker compose exec backend python services/chatbot/chat/Indexation_CHAT.py`.
+
+### Tune the retrieval
+
+All settings are optional environment variables in `ia_backend/.env`.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `HYBRID_FETCH_K` | `20` | Chunks fetched by each search (vector and keyword) |
+| `HYBRID_RRF_K` | `60` | RRF constant (the standard value, rarely needs tuning) |
+| `HYBRID_VECTOR_WEIGHT` / `HYBRID_KEYWORD_WEIGHT` | `1.0` / `1.0` | Influence of each search in the fusion. See the evaluation results below |
+| `HYBRID_FTS_CONFIG` | `simple` | PostgreSQL text-search configuration. `simple` works for any language; `english` or `french` add stemming |
+| `RERANK_ENABLED` | `true` | Set to `false` to skip the reranker (about 10 s faster per question on CPU) |
+| `RERANK_MODEL` | `BAAI/bge-reranker-v2-m3` | Any `sentence-transformers` cross-encoder. `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` is smaller and faster |
+| `RERANK_CANDIDATES` | `20` | Fused candidates given to the reranker. Fewer candidates means lower latency |
+
+Re-run the evaluation after each change, one change at a time.
 
 ### Add a navigable feature
 
@@ -458,6 +521,67 @@ Create a JSON file in `ia_backend/services/chatbot/feature_registry/features/`, 
 ### Connect real financial data
 
 The dashboard currently runs on built-in sample data (`FAKE_DATA` in `ia_assistant/src/pages/kpis/KpisPage.tsx`) that follows the same structure expected by `/api/analyze-kpis`. To use real data, replace it with a call to your own API returning the same fields (`name`, `unit`, `currentAmount`, `previousAmount`, `variation`, and `details` with `codeANC`, `codeIFRS`, `description`, `fluxN`, `fluxNMinus1`).
+
+---
+
+## 🧪 Retrieval Evaluation
+
+The retrieval step decides which chunks reach the LLM: if the right chunk is not among the 6 sent to it, the chatbot cannot answer correctly. The evaluation script measures this step on its own. It does **not** grade the LLM's final answer.
+
+### Metrics
+
+| Metric | Question it answers |
+|---|---|
+| **Hit@K** | Is at least one correct chunk in the top K? (K = 6 matches what the LLM receives) |
+| **Recall@K** | What share of the expected pieces of information is in the top K? Useful for answers spread over several chunks |
+| **MRR** | How high does the first correct chunk rank? (rank 1 = 1.0, rank 2 = 0.5, rank 4 = 0.25, not found = 0) |
+| **Latency** | Average and p95 time per query, in ms |
+
+### Strategies compared
+
+| Strategy | Role |
+|---|---|
+| `vector` | The original retrieval, used as the baseline |
+| `keyword` | PostgreSQL full-text search alone, to judge that half of hybrid |
+| `hybrid` | Vector + keyword with RRF, to measure the effect of fusion |
+| `hybrid_rerank` | Hybrid + cross-encoder: the current pipeline |
+
+Comparing them one step at a time shows which component helps or hurts: `vector → hybrid` is the effect of keyword search, and `hybrid → hybrid_rerank` is the effect of the reranker.
+
+### Run it
+
+The test set is a JSON list. Each question has `gold_snippets`, short exact phrases from the PDF that a correct chunk must contain (matching ignores case, accents and whitespace). `eval_questions.example.json` is a ready-made 30-question set for `finance.pdf`, with exact names, paraphrases, French questions, typos and multi-part answers. You can also bootstrap a set from your own chunks with `--generate N` and review it by hand.
+
+```bash
+# Files are copied into the image at build time: rebuild first if you changed them
+docker compose up -d --build backend
+
+docker compose exec backend python -m services.chatbot.evaluation.eval_retrieval \
+  --questions services/chatbot/evaluation/eval_questions.example.json --k 6
+
+# Optional: --modes vector hybrid   --candidates 10   --report report.json
+# Generate a starting test set from the indexed chunks (review it afterwards)
+docker compose exec backend python -m services.chatbot.evaluation.eval_retrieval \
+  --generate 30 --out services/chatbot/evaluation/eval_questions.json
+```
+
+The script prints the comparison table, the questions each upgrade rescued or broke, and the questions still missed.
+
+### Results on the sample document
+
+30 questions on `finance.pdf` (34 chunks), default settings, reranker on CPU:
+
+| Strategy | Hit@1 | Hit@3 | Hit@6 | MRR | Avg latency |
+|---|---|---|---|---|---|
+| `vector` | 0.867 | 0.933 | 1.000 | 0.906 | 57 ms |
+| `keyword` | 0.467 | 0.767 | 0.900 | 0.632 | 6 ms |
+| `hybrid` | 0.767 | 0.967 | 1.000 | 0.851 | 61 ms |
+| `hybrid_rerank` | 0.900 | 1.000 | 1.000 | 0.950 | 9,891 ms |
+
+- **Vector search is already a strong baseline** on this small, clean document: the right chunk is in the top 6 for every question.
+- **The reranker gives the best ranking** (MRR 0.906 → 0.950, every answer in the top 3), but costs about 10 seconds per query on CPU.
+- **Hybrid with equal weights hurt the ranking**, because the keyword search is the weaker of the two. With `HYBRID_KEYWORD_WEIGHT=0.3`, hybrid reached MRR 0.898, on par with vector (0.906) but not above it.
+- **Limits of this test:** 30 questions and a 34-chunk document, so differences of one or two questions are noise. Hybrid search and reranking are expected to matter more on larger or messier corpora and on exact-term queries. Re-run the evaluation when the knowledge base grows.
 
 ---
 
