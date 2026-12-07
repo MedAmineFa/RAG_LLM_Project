@@ -16,5 +16,5 @@ def recall_at_k(target_ranks_per_question: list[list[Optional[int]]], k: int) ->
 if __name__ == "__main__":
     data = [[2, 5], [3, None]]
     print(f"target ranks = {data}")
-    print(f"Recall@6 = {recall_at_k(data, 6):.2f}   (expected 0.75)")
-    print(f"Recall@3 = {recall_at_k(data, 3):.2f}   (expected 0.50)")
+    print(f"Recall@6 = {recall_at_k(data, 6):.2f}")
+    print(f"Recall@3 = {recall_at_k(data, 3):.2f}")
