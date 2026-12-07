@@ -17,4 +17,4 @@ def mrr(first_ranks: list[Optional[int]], max_k: Optional[int] = None) -> float:
 if __name__ == "__main__":
     ranks = [1, 2, 4, None]
     print(f"first ranks = {ranks}")
-    print(f"MRR = {mrr(ranks):.4f}   (expected 0.4375)")
+    print(f"MRR = {mrr(ranks):.4f}")
